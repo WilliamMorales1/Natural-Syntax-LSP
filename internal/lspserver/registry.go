@@ -150,6 +150,10 @@ type documentRegistry struct {
 	onDocReady func(uri string, doc *document)            // called after each chunk and on completion
 	detect     func(text string) string                   // names a text's language for hover
 	pick       func(text string, cur predictor) predictor // chooses the model for a text, nil while it loads; nil func keeps model
+	pushSeq    uint64                                     // order of onDocReady docs, so a late older doc is dropped
+
+	pushMu sync.Mutex
+	pushed map[string]uint64 // pushSeq last delivered per uri
 }
 
 // newDocumentRegistry starts a registry around model; the caller keeps ownership of model.
@@ -168,6 +172,7 @@ func newDocumentRegistry(model predictor) *documentRegistry {
 		threshold: defaultScoreThreshold,
 		detect:    langid.Detect,
 		stores:    make(map[string]*documentStore),
+		pushed:    make(map[string]uint64),
 	}
 	return dr
 }
@@ -290,6 +295,9 @@ func (dr *documentRegistry) discard(uri string) {
 			store.run = nil
 		}
 		delete(dr.stores, uri)
+		dr.pushMu.Lock()
+		delete(dr.pushed, uri)
+		dr.pushMu.Unlock()
 	})
 }
 
@@ -318,10 +326,34 @@ func (dr *documentRegistry) wait(ctx context.Context, r *run) (*document, error)
 	return r.doc, nil
 }
 
+// waitVersion waits on r, then on each pass queued behind it, until one covers version target.
+func (dr *documentRegistry) waitVersion(ctx context.Context, uri string, r *run, target int32) (*document, error) {
+	for {
+		doc, err := dr.wait(ctx, r)
+		if err != nil || doc.version >= target {
+			return doc, err
+		}
+		r = nil
+		dr.do(func() {
+			if store := dr.stores[uri]; store != nil {
+				if store.processing {
+					r = store.run
+				} else if store.doc != nil {
+					doc = store.doc
+				}
+			}
+		})
+		if r == nil {
+			return doc, nil
+		}
+	}
+}
+
 // semanticTokens returns uri's encoded tokens once its latest version is predicted; an unknown uri yields nil.
 func (dr *documentRegistry) semanticTokens(ctx context.Context, uri string) ([]uint32, error) {
 	var r *run
 	var data []uint32
+	var target int32
 	if !dr.do(func() {
 		store := dr.stores[uri]
 		switch {
@@ -329,7 +361,7 @@ func (dr *documentRegistry) semanticTokens(ctx context.Context, uri string) ([]u
 		case !store.processing && store.doc != nil:
 			data = encodeSemanticTokens(store.doc, &dr.tokenMap, dr.useDeprel)
 		default:
-			r = store.run
+			r, target = store.run, store.latestVersion
 		}
 	}) {
 		return nil, errClosed
@@ -337,7 +369,7 @@ func (dr *documentRegistry) semanticTokens(ctx context.Context, uri string) ([]u
 	if r == nil {
 		return data, nil
 	}
-	doc, err := dr.wait(ctx, r)
+	doc, err := dr.waitVersion(ctx, uri, r, target)
 	if err != nil {
 		return nil, err
 	}
@@ -349,17 +381,19 @@ func (dr *documentRegistry) semanticTokens(ctx context.Context, uri string) ([]u
 func (dr *documentRegistry) hover(ctx context.Context, uri string, line, character uint32) (*hoverQueryResult, error) {
 	var r *run
 	var doc *document
+	var target int32
 	if !dr.do(func() {
 		if store := dr.stores[uri]; store != nil {
 			doc = store.doc
 			if store.processing {
-				r = store.run
+				r, target = store.run, store.latestVersion
 			}
 		}
 	}) {
 		return nil, errClosed
 	}
-	if doc != nil {
+	// An older version's offsets point at other words, so only the current version answers early.
+	if doc != nil && (r == nil || doc.version >= target) {
 		if res := dr.tokenAt(doc, line, character); res != nil {
 			return res, nil
 		}
@@ -367,7 +401,7 @@ func (dr *documentRegistry) hover(ctx context.Context, uri string, line, charact
 	// A partial doc lacks the chunks still being analysed, so a miss waits for the run to finish.
 	if r != nil {
 		var err error
-		if doc, err = dr.wait(ctx, r); err != nil {
+		if doc, err = dr.waitVersion(ctx, uri, r, target); err != nil {
 			return nil, err
 		}
 	}
@@ -410,9 +444,7 @@ func (dr *documentRegistry) handlePartialPredicted(uri string, chunkIdx int, cr 
 	}
 	store.doc = partialDoc
 
-	if dr.onDocReady != nil {
-		go dr.onDocReady(uri, partialDoc)
-	}
+	dr.push(uri, partialDoc)
 }
 
 func (dr *documentRegistry) handlePredicted(uri string) {
@@ -437,15 +469,31 @@ func (dr *documentRegistry) finalize(uri string, store *documentStore) {
 		close(r.done)
 		store.run = nil
 	}
-	if dr.onDocReady != nil {
-		go dr.onDocReady(uri, doc)
-	}
+	dr.push(uri, doc)
 
 	if queued := store.queued; queued != nil {
 		words, m := store.queuedWords, store.queuedModel
 		store.queued, store.queuedWords, store.queuedModel = nil, nil, nil
 		dr.scheduleProcessing(queued, words, m, store)
 	}
+}
+
+// push hands doc to onDocReady off the lock; callers hold dr.mu, so seq follows doc order.
+func (dr *documentRegistry) push(uri string, doc *document) {
+	if dr.onDocReady == nil {
+		return
+	}
+	dr.pushSeq++
+	seq := dr.pushSeq
+	go func() {
+		dr.pushMu.Lock()
+		defer dr.pushMu.Unlock()
+		if seq < dr.pushed[uri] {
+			return
+		}
+		dr.pushed[uri] = seq
+		dr.onDocReady(uri, doc)
+	}()
 }
 
 // tokenAt returns the token at the position and its direct dependents, or nil if none.
@@ -534,7 +582,7 @@ func (dr *documentRegistry) scheduleProcessing(item *textItem, words []tokenizer
 			version: item.version,
 		}
 		store.doc = partialDoc
-		go dr.onDocReady(item.uri, partialDoc)
+		dr.push(item.uri, partialDoc)
 	}
 
 	threshold := dr.threshold

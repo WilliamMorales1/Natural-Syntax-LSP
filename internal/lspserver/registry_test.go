@@ -690,3 +690,83 @@ func TestScriptSignatureChangesWithFile(t *testing.T) {
 		t.Error("signature ignored a new script")
 	}
 }
+
+// firstCallGate blocks the first PredictChunk call until released.
+type firstCallGate struct {
+	contextModel
+	once    sync.Once
+	release chan struct{}
+}
+
+func (m *firstCallGate) PredictChunk(words []tokenizer.WordSpan) ([]postag.Token, error) {
+	m.once.Do(func() { <-m.release })
+	return m.contextModel.PredictChunk(words)
+}
+
+// Fast typing queues a version behind the in-flight pass; a request made after it must get the queued version's tokens, not the older pass's.
+func TestSemanticTokensWaitForQueuedVersion(t *testing.T) {
+	m := &firstCallGate{release: make(chan struct{})}
+	reg := newDocumentRegistry(m)
+	reg.update(&textItem{uri: testURI, text: "one two", version: 1})
+	reg.update(&textItem{uri: testURI, text: "one two three four", version: 2})
+	got := make(chan []uint32)
+	go func() {
+		data, err := reg.semanticTokens(t.Context(), testURI)
+		if err != nil {
+			t.Error(err)
+		}
+		got <- data
+	}()
+	time.Sleep(20 * time.Millisecond)
+	close(m.release)
+	want := syncTokens(newDocumentRegistry(contextModel{}), "one two three four", 2)
+	if data := <-got; !slices.Equal(data, want) {
+		t.Errorf("tokens = %v, want %v (latest version)", data, want)
+	}
+}
+
+func TestHoverWaitsForQueuedVersion(t *testing.T) {
+	m := &firstCallGate{release: make(chan struct{})}
+	reg := newDocumentRegistry(m)
+	reg.update(&textItem{uri: testURI, text: "one two", version: 1})
+	reg.update(&textItem{uri: testURI, text: "xx one two", version: 2})
+	go func() { time.Sleep(20 * time.Millisecond); close(m.release) }()
+	if res := hoverAt(t, reg, 0, 1); res.tok.Word != "xx" {
+		t.Errorf("hover word = %q, want %q", res.tok.Word, "xx")
+	}
+}
+
+// Pushed colors are the client's only update in semantic mode, so the last push must be the latest finished doc, never an older partial.
+func TestLastPushIsLatestDoc(t *testing.T) {
+	for range 15 {
+		reg := newDocumentRegistry(contextModel{})
+		reg.workers = 4
+		var mu sync.Mutex
+		var last *document
+		reg.onDocReady = func(_ string, doc *document) {
+			time.Sleep(time.Duration(rand.IntN(200)) * time.Microsecond)
+			mu.Lock()
+			last = doc
+			mu.Unlock()
+		}
+		var text string
+		for v := range int32(8) {
+			text += fmt.Sprintf("Para %d here.\n\n", v)
+			reg.update(&textItem{uri: testURI, text: text, version: v})
+		}
+		if _, err := reg.semanticTokens(t.Context(), testURI); err != nil {
+			t.Fatal(err)
+		}
+		var want *document
+		reg.do(func() { want = reg.stores[testURI].doc })
+		lastPush := func() *document { mu.Lock(); defer mu.Unlock(); return last }
+		for deadline := time.Now().Add(time.Second); lastPush() != want && time.Now().Before(deadline); {
+			time.Sleep(100 * time.Microsecond)
+		}
+		// Older docs still in flight would land now.
+		time.Sleep(time.Millisecond)
+		if got := lastPush(); got != want {
+			t.Fatalf("last push version %d with %d tokens, want final version %d with %d tokens", got.version, len(got.tokens), want.version, len(want.tokens))
+		}
+	}
+}
