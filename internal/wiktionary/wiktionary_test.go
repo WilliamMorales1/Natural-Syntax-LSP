@@ -261,3 +261,32 @@ func TestFetchDefWithoutTagOrRelation(t *testing.T) {
 		}
 	}
 }
+
+func TestMultipleSensesListed(t *testing.T) {
+	entries := []entry{{PartOfSpeech: "Noun", Language: "English", Definitions: []sense{
+		{"initialism of anterior cruciate ligament"}, {"initialism of access control list"},
+		{"initialism of Association for Computational Linguistics"}, {"a fourth"},
+	}}}
+	want := "1. initialism of anterior cruciate ligament\n2. initialism of access control list\n3. initialism of Association for Computational Linguistics\n4. a fourth"
+	if def, _, _ := pickDef(entries, "Noun", false); def != want {
+		t.Errorf("got %q", def)
+	}
+	if def, _, _ := pickDef(entries, "Verb", false); def != want {
+		t.Errorf("non-matching POS: got %q", def)
+	}
+	entries[0].Language = "Spanish"
+	if def, _, _ := pickDef(entries, "Noun", false); def != want {
+		t.Errorf("non-English: got %q", def)
+	}
+}
+
+func TestNestedSensesIndentedNotRepeated(t *testing.T) {
+	entries := []entry{{PartOfSpeech: "Noun", Language: "English", Definitions: []sense{
+		{"A person:\n<ol><li class=\"mw-empty-elt\"></li><li> A dull woman."},
+		{""}, {"A dull woman."}, {"A man."},
+	}}}
+	want := "1. A person:\n    - A dull woman.\n2. A man."
+	if def, _, _ := pickDef(entries, "Noun", false); def != want {
+		t.Errorf("got %q, want %q", def, want)
+	}
+}

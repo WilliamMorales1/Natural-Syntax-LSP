@@ -118,6 +118,7 @@ func (c *Client) fetchRemote(ctx context.Context, word string) (map[string][]ent
 		return nil, err
 	}
 	c.supplementWikitext(ctx, word, payload)
+	c.restoreLabels(ctx, word, payload)
 	return payload, nil
 }
 
@@ -279,7 +280,11 @@ func labelled(def, language, form string) (string, string) {
 	if language == "" || strings.EqualFold(language, "English") || strings.EqualFold(language, "Translingual") {
 		return def, pageURL
 	}
-	return "*(" + language + ")* " + def, pageURL + "#" + url.PathEscape(strings.ReplaceAll(language, " ", "_"))
+	sep := " "
+	if strings.Contains(def, "\n") {
+		sep = "\n\n" // a markdown list must start on its own line
+	}
+	return "*(" + language + ")*" + sep + def, pageURL + "#" + url.PathEscape(strings.ReplaceAll(language, " ", "_"))
 }
 
 // pickDef returns the best definition from entries, its entry language, and whether the entry matched target.
@@ -336,15 +341,66 @@ func pickDef(entries []entry, target string, numeralGlyph bool) (string, string,
 
 	for _, e := range ordered(matched) {
 		if def := firstNonEmpty(e); def != "" {
-			return def, e.Language, true
+			return numberedSenses(e, def), e.Language, true
 		}
 	}
 	for _, e := range slices.Concat(ordered(normal), ordered(lowPri)) {
 		if def := firstNonEmpty(e); def != "" {
-			return def, e.Language, false
+			return numberedSenses(e, def), e.Language, false
 		}
 	}
 	return "", "", false
+}
+
+// subSenses returns the text of the nested list items inside a definition's HTML.
+// The API can cut the HTML off without closing tags, so items are split on "<li".
+func subSenses(html string) []string {
+	loc := nestedListRe.FindStringIndex(html)
+	if loc == nil {
+		return nil
+	}
+	var out []string
+	parts := strings.Split(html[loc[0]:], "<li")
+	for _, part := range parts[1:] {
+		_, item, ok := strings.Cut(part, ">")
+		if !ok {
+			continue
+		}
+		item, _, _ = strings.Cut(item, "</li>")
+		if s := stripHTML(item); s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// numberedSenses returns first alone for a single-sense entry, else a markdown list of every sense.
+// The API repeats each sub-sense as its own definition, so those become indented bullets under their parent.
+func numberedSenses(e *entry, first string) string {
+	var lines []string
+	n := 0
+	var pending []string
+	for _, d := range e.Definitions {
+		s := stripHTML(d.Definition)
+		if s == "" {
+			continue
+		}
+		if i := slices.Index(pending, s); i >= 0 {
+			pending = slices.Delete(pending, i, i+1)
+			continue
+		}
+		n++
+		lines = append(lines, fmt.Sprintf("%d. %s", n, s))
+		pending = pending[:0]
+		for _, sub := range subSenses(d.Definition) {
+			pending = append(pending, sub)
+			lines = append(lines, "    - "+sub)
+		}
+	}
+	if n < 2 {
+		return first
+	}
+	return strings.Join(lines, "\n")
 }
 
 var altFormRe = regexp.MustCompile(`(?i)^(?:[\w-]+\s+){0,3}(?:form|spelling|variant) of\b`)
@@ -382,7 +438,13 @@ var htmlEntities = map[string]string{
 	"&ldquo;": "“", "&rdquo;": "”",
 }
 
+// nestedListRe matches the start of a sub-sense list embedded in a definition's HTML.
+var nestedListRe = regexp.MustCompile(`<(?:ol|ul|dl)[\s>]`)
+
 func stripHTML(s string) string {
+	if loc := nestedListRe.FindStringIndex(s); loc != nil {
+		s = s[:loc[0]] // sub-senses also arrive as their own definitions
+	}
 	s = styleBlockRe.ReplaceAllString(s, "")
 	s = htmlTagRe.ReplaceAllString(s, "")
 	s = htmlEntityRe.ReplaceAllStringFunc(s, func(e string) string {

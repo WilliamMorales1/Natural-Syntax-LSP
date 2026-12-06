@@ -36,9 +36,10 @@ func testModelFiles(dir, slug string) (string, string) {
 	if sub := filepath.Join(dir, "models", slug); dirExists(sub) {
 		dir = sub
 	}
-	vocab := filepath.Join(dir, slug+"_tokenizer.json")
+	// WordPiece models also ship a _tokenizer.json config sidecar, which is not a vocab.
+	vocab := filepath.Join(dir, slug+"_vocab.txt")
 	if _, err := os.Stat(vocab); err != nil {
-		vocab = filepath.Join(dir, slug+"_vocab.txt")
+		vocab = filepath.Join(dir, slug+"_tokenizer.json")
 	}
 	return filepath.Join(dir, slug+".onnx"), vocab
 }

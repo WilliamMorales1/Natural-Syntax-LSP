@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -18,7 +19,8 @@ var (
 	seeRe      = regexp.MustCompile(`\{\{(?:ja|zh)-see\|([^|}=]+)`)
 	linkRe     = regexp.MustCompile(`\[\[(?:[^\]|]*\|)?([^\]]*)\]\]`)
 	labelRe    = regexp.MustCompile(`\{\{(?:lb|lbl|label|context)\|[^|}]*\|([^}]*)\}\}`)
-	glossRe    = regexp.MustCompile(`\{\{(?:l|m|mention|link|zh-l|ja-l|n-g|non-gloss|gloss|gl|w|zh-m|q|qualifier|i)\|(?:[a-z-]+\|)?([^|}]*)(?:\|[^}]*)?\}\}`)
+	glossRe    = regexp.MustCompile(`\{\{(?:l|m|mention|link|[a-z]{2,3}-l|n-g|non-gloss|gloss|gl|w|zh-m|q|qualifier|i)\|(?:[a-z-]+\|)?([^|}]*)(?:\|[^}]*)?\}\}`)
+	origRe     = regexp.MustCompile(`\{\{zh-original\|[^|}]*\|([^{}]*)\}\}`)
 	templateRe = regexp.MustCompile(`\{\{[^{}]*\}\}`)
 	quoteRe    = regexp.MustCompile(`'{2,}`)
 	headTplRe  = regexp.MustCompile(`^\{\{head\|[a-z-]+\|([a-z ]+)`)
@@ -140,6 +142,7 @@ var posNames = map[string]bool{
 func cleanWikitext(s string) string {
 	for range 4 {
 		next := labelRe.ReplaceAllString(s, "($1) ")
+		next = origRe.ReplaceAllString(next, "$1")
 		next = glossRe.ReplaceAllString(next, "$1")
 		next = templateRe.ReplaceAllString(next, "")
 		if next == s {
@@ -190,4 +193,58 @@ func (c *Client) sectionCodes() map[string]string {
 		}
 	}
 	return m
+}
+
+const emptyLabelMark = `usage-label-sense"`
+
+// restoreLabels refills senses whose "(chess)"-style label the REST payload emptied, using the wikitext of the same entry.
+func (c *Client) restoreLabels(ctx context.Context, word string, payload map[string][]entry) {
+	need := false
+	for _, es := range payload {
+		for _, e := range es {
+			for _, d := range e.Definitions {
+				need = need || strings.Contains(d.Definition, emptyLabelMark)
+			}
+		}
+	}
+	if !need {
+		return
+	}
+	text, err := c.fetchWikitext(ctx, word)
+	if err != nil {
+		return
+	}
+	mergeLabels(payload, parseWikitext(text, c.sectionCodes()))
+}
+
+// mergeLabels copies the wikitext gloss over each label-less sense.
+// Entries pair by language name and position; any pair with differing sense counts (nested senses) is skipped.
+func mergeLabels(payload, wiki map[string][]entry) {
+	byLang := map[string][]entry{}
+	for _, es := range wiki {
+		for _, e := range es {
+			byLang[e.Language] = append(byLang[e.Language], e)
+		}
+	}
+	seen := map[string]int{}
+	for _, code := range slices.Sorted(maps.Keys(payload)) {
+		es := payload[code]
+		for i := range es {
+			lang := es[i].Language
+			k := seen[lang]
+			seen[lang]++
+			if k >= len(byLang[lang]) {
+				continue
+			}
+			w := byLang[lang][k]
+			if es[i].PartOfSpeech != w.PartOfSpeech || len(es[i].Definitions) != len(w.Definitions) {
+				continue
+			}
+			for j, d := range es[i].Definitions {
+				if strings.Contains(d.Definition, emptyLabelMark) && w.Definitions[j].Definition != "" {
+					es[i].Definitions[j].Definition = w.Definitions[j].Definition
+				}
+			}
+		}
+	}
 }

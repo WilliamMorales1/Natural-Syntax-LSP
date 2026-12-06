@@ -26,3 +26,21 @@ func TestParseHanziDefinitions(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+func TestMergeLabelsRestoresEmptyLabels(t *testing.T) {
+	empty := `<span class="usage-label-sense" about="#mwt33"></span> <a href="/wiki/king">king</a>`
+	payload := map[string][]entry{"fr": {{PartOfSpeech: "Noun", Language: "French", Definitions: []sense{{"king"}, {empty}, {empty}}}}}
+	wiki := parseWikitext("==French==\n===Noun===\n# [[king]]\n# {{lb|fr|chess}} [[king]]\n# {{lb|fr|card games}} [[king]]\n", nil)
+	mergeLabels(payload, wiki)
+	got := payload["fr"][0].Definitions
+	if got[0].Definition != "king" || got[1].Definition != "(chess) king" || got[2].Definition != "(card games) king" {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestCleanWikitextKeepsLanguageLinks(t *testing.T) {
+	got := cleanWikitext("{{zh-div|母}} {{lb|zh|Chinese linguistics}} /tr/~/ʈ/, the [[Middle Chinese]] [[initial]] of {{ltc-l|知}}")
+	if want := "(Chinese linguistics) /tr/~/ʈ/, the Middle Chinese initial of 知"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
