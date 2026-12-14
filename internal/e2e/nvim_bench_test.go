@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"natural-syntax-ls/internal/models"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,14 +16,14 @@ import (
 
 // Latency and memory benchmark through a real Neovim LSP client. Off by default: set NSLS_NVIM_BENCH=1.
 //
-//	NSLS_ML_DIR         dir with the multilingual models from scripts/setup.sh (default: the config dir; cases whose files are missing are skipped)
+//	NSLS_ML_DIR         dir with the multilingual models from scripts/setup.sh (default: the data dir; cases whose files are missing are skipped)
 //	NSLS_BENCH_ONLY     substring filter on case names, e.g. "pos/es"
 //	NSLS_BENCH_SERVER   prebuilt server binary (default: built from this checkout)
 //	NSLS_BENCH_OUT      also write the result table here as markdown
 //	NSLS_BENCH_TIMEOUT  per-request timeout (default 120s)
 //	NSLS_BENCH_WIKT=0   hover without Wiktionary definitions (default: on, needs network)
 //
-// English baselines come from the default model dir (~/.config/natural-syntax-ls). Each case runs in a fresh Neovim and server, so peak RSS is per model.
+// English baselines come from the data dir (~/.local/share/natural-syntax-ls). Each case runs in a fresh Neovim and server, so peak RSS is per model.
 // Runs on Linux, macOS and Windows; macOS has no peak RSS counter, so peak there is the largest sample taken between steps.
 // Wrap the run in oomguard: the French parser alone is 1.4 GB on disk.
 
@@ -107,22 +108,9 @@ type benchResult struct {
 
 type spread struct{ Min, Median, Max float64 }
 
-// configDir matches the server's: XDG on macOS too, not ~/Library.
-func configDir() string {
-	if runtime.GOOS == "windows" {
-		d, _ := os.UserConfigDir()
-		return d
-	}
-	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
-		return xdg
-	}
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".config")
-}
-
 func benchCases(t *testing.T) []benchCase {
 	var cases []benchCase
-	en := filepath.Join(configDir(), "natural-syntax-ls")
+	en, _ := models.DataDir()
 	cases = append(
 		cases,
 		benchCase{"pos/en/bert_base", "pos", "en", "bert_base", en},

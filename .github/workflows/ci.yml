@@ -89,10 +89,11 @@ jobs:
       - name: Check layout (Windows)
         if: steps.run.outputs.go == 'true' && runner.os == 'Windows'
         run: |
-          $d = Join-Path $env:APPDATA "natural-syntax-ls"
-          foreach ($f in "models\bert_base\bert_base.onnx", "models\bert_base\bert_base_labels.json", "models\bert_base\bert_base_vocab.txt", "lib\onnxruntime.dll", "lang\english.lua") {
+          $d = Join-Path $env:LOCALAPPDATA "natural-syntax-ls"
+          foreach ($f in "models\bert_base\bert_base.onnx", "models\bert_base\bert_base_labels.json", "models\bert_base\bert_base_vocab.txt", "lib\onnxruntime.dll") {
             if (-not (Test-Path (Join-Path $d $f))) { throw "missing $f" }
           }
+          if (-not (Test-Path (Join-Path $env:APPDATA "natural-syntax-ls\lang\english.lua"))) { throw "missing lang\english.lua" }
           if (-not (Test-Path (Join-Path $env:LOCALAPPDATA "Programs\natural-syntax-ls\natural-syntax-ls.exe"))) { throw "binary not installed" }
       - name: Second run skips export (Windows)
         if: steps.run.outputs.go == 'true' && runner.os == 'Windows'
@@ -107,11 +108,12 @@ jobs:
       - name: Check layout (Unix)
         if: steps.run.outputs.go == 'true' && runner.os != 'Windows'
         run: |
-          d="${XDG_CONFIG_HOME:-$HOME/.config}/natural-syntax-ls"
-          for f in models/bert_base/bert_base.onnx models/bert_base/bert_base_labels.json models/bert_base/bert_base_vocab.txt lang/english.lua; do
+          d="${XDG_DATA_HOME:-$HOME/.local/share}/natural-syntax-ls"
+          for f in models/bert_base/bert_base.onnx models/bert_base/bert_base_labels.json models/bert_base/bert_base_vocab.txt; do
             [[ -f "$d/$f" ]] || { echo "missing $f"; exit 1; }
           done
           ls "$d"/lib/libonnxruntime.* >/dev/null
+          [[ -f "${XDG_CONFIG_HOME:-$HOME/.config}/natural-syntax-ls/lang/english.lua" ]] || { echo "missing lang/english.lua"; exit 1; }
       - name: Second run skips export (Unix)
         if: steps.run.outputs.go == 'true' && runner.os != 'Windows'
         run: bash scripts/setup.sh --model bert-base | tee out.txt && grep -q "already exists, skipping export" out.txt
@@ -124,7 +126,7 @@ jobs:
         if: steps.run.outputs.go == 'true'
         shell: bash
         run: |
-          if [[ "$RUNNER_OS" == Windows ]]; then d="$APPDATA/natural-syntax-ls"; else d="${XDG_CONFIG_HOME:-$HOME/.config}/natural-syntax-ls"; fi
+          if [[ "$RUNNER_OS" == Windows ]]; then d="$LOCALAPPDATA/natural-syntax-ls"; else d="${XDG_DATA_HOME:-$HOME/.local/share}/natural-syntax-ls"; fi
           NSLS_SMOKE_MODEL="$d/models/bert_base/bert_base.onnx" go test -count=1 -v ./internal/e2e -run TestSmoke
       - uses: rhysd/action-setup-vim@v1
         if: steps.run.outputs.go == 'true'

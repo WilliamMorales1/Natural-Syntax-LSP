@@ -73,19 +73,31 @@ fi
 command -v go &>/dev/null || fail "Go not found. Install Go and add to PATH."
 ok "Go: $(go version)"
 
-# ── 2. Determine data directory ────────────────────────────────────────────
+# ── 2. Determine config and data directories ───────────────────────────────
 
-DATA_DIR="$("$PYTHON" -c "
+# Models and ONNX Runtime go in the data dir; language scripts and your own
+# models.json in the config dir. Same lookup as internal/models.
+{ read -r CONFIG_DIR; read -r DATA_DIR; } < <("$PYTHON" -c "
 import os, sys
+home = os.path.expanduser('~')
+def xdg(var, fallback):
+    d = os.environ.get(var, '')
+    return d if os.path.isabs(d) else os.path.join(home, fallback)
 if sys.platform == 'win32' or os.name == 'nt':
-    base = os.environ.get('APPDATA', os.path.join(os.path.expanduser('~'), 'AppData', 'Roaming'))
+    cfg = os.environ.get('APPDATA', os.path.join(home, 'AppData', 'Roaming'))
+    data = os.environ.get('LOCALAPPDATA', os.path.join(home, 'AppData', 'Local'))
 else:
-    base = os.environ.get('XDG_CONFIG_HOME', os.path.join(os.path.expanduser('~'), '.config'))
-print(os.path.join(base, 'natural-syntax-ls'))
-")"
+    cfg = xdg('XDG_CONFIG_HOME', '.config')
+    data = xdg('XDG_DATA_HOME', os.path.join('.local', 'share'))
+print(os.path.join(cfg, 'natural-syntax-ls'))
+print(os.path.join(data, 'natural-syntax-ls'))
+")
+# Windows Python ends lines with CRLF.
+CONFIG_DIR="${CONFIG_DIR%$'\r'}" DATA_DIR="${DATA_DIR%$'\r'}"
 MODELS_DIR="$DATA_DIR/models"
 LIB_DIR="$DATA_DIR/lib"
-mkdir -p "$DATA_DIR" "$MODELS_DIR" "$LIB_DIR"
+mkdir -p "$CONFIG_DIR" "$DATA_DIR" "$MODELS_DIR" "$LIB_DIR"
+ok "Config directory: $CONFIG_DIR"
 ok "Data directory: $DATA_DIR"
 
 # ── 3. Python deps ─────────────────────────────────────────────────────────
@@ -265,18 +277,18 @@ ok "Built: $ROOT/bin/$BIN_NAME"
 
 # Language scripts: copied per file, never overwriting a user-edited one.
 step "Installing language scripts"
-mkdir -p "$DATA_DIR/lang"
+mkdir -p "$CONFIG_DIR/lang"
 for f in "$ROOT"/data/lang/*.lua; do
-    [[ -f "$DATA_DIR/lang/$(basename "$f")" ]] || cp "$f" "$DATA_DIR/lang/"
+    [[ -f "$CONFIG_DIR/lang/$(basename "$f")" ]] || cp "$f" "$CONFIG_DIR/lang/"
 done
-ok "Language scripts: $DATA_DIR/lang"
+ok "Language scripts: $CONFIG_DIR/lang"
 
 # ── 7. Install binary to user bin directory ────────────────────────────────
 #
 # The server reads the bundled catalog from beside its real path, so the
 # binary and models.json share one directory and PATH gets a symlink, the
 # same layout as the release archive. Your own entries go in
-# $DATA_DIR/models.json, which re-running setup never touches.
+# $CONFIG_DIR/models.json, which re-running setup never touches.
 
 INSTALL_DIR="${XDG_BIN_HOME:-$HOME/.local/bin}"
 step "Installing to $INSTALL_DIR"
@@ -285,7 +297,7 @@ if [[ "$BIN_NAME" == *.exe ]]; then
     # Symlinks under MSYS/Cygwin are copies, so the catalog sits in the bin directory itself.
     SHARE_DIR="$INSTALL_DIR"
 else
-    SHARE_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/natural-syntax-ls"
+    SHARE_DIR="$DATA_DIR"
 fi
 mkdir -p "$SHARE_DIR"
 cp "$ROOT/data/models.json" "$SHARE_DIR/models.json"
@@ -299,7 +311,7 @@ else
     cp "$ROOT/bin/$BIN_NAME" "$INSTALL_DIR/$BIN_NAME"
     ok "Installed: $INSTALL_DIR/$BIN_NAME"
 fi
-ok "Model catalog: $SHARE_DIR/models.json (add your own entries in $DATA_DIR/models.json)"
+ok "Model catalog: $SHARE_DIR/models.json (add your own entries in $CONFIG_DIR/models.json)"
 case ":$PATH:" in
 *":$INSTALL_DIR:"*) ;;
 *) echo "    WARNING: $INSTALL_DIR is not on your PATH. Add it to use 'natural-syntax-ls' by name." ;;
@@ -312,6 +324,7 @@ echo "Done!"
 echo
 echo "Server binary: $INSTALL_DIR/$BIN_NAME"
 echo "Model files:   $DATA_DIR"
+echo "Config:        $CONFIG_DIR"
 echo
 echo "VS Code: the extension finds the model files itself. To use this binary"
 echo "  instead of the bundled one, set naturalSyntaxLs.serverPath to it."

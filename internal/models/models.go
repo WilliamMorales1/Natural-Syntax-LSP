@@ -1,4 +1,4 @@
-// Package models reads the model catalog, models.json, from the config directories. No model name lives in Go source.
+// Package models reads the model catalog, models.json, and locates the config and data directories. No model name lives in Go source.
 package models
 
 import (

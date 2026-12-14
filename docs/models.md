@@ -36,7 +36,7 @@ Accuracy is on UD test treebanks; method in [benchmarks.md](benchmarks.md). Size
 
 ## Files on disk
 
-The file name comes from the model name: `-`, `.` and `/` become `_` (the slug).
+Under the data directory ([install.md](install.md#data-and-config-directories)). The file name comes from the model name: `-`, `.` and `/` become `_` (the slug).
 
 | Mode | Files |
 | ---- | ----- |

@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"syscall"
 
@@ -34,7 +33,7 @@ func run() error {
 	forced := flag.String("lang", "", "Language code (en, fr, es, ...) that replaces detection and picks that language's model when -model is not given; empty detects per line")
 	threads := flag.Int("threads", 0, "ORT threads per inference chunk (0 = auto from physical cores)")
 	idle := flag.Duration("idle-unload", inference.DefaultIdleUnload, "Free a model's weights after it sits unused this long; reloaded on next edit (0 = never)")
-	langDir := flag.String("lang-dir", "", "Extra directory of language *.lua scripts, loaded last, after <exe dir>/lang, <model dir>/lang and <config dir>/natural-syntax-ls/lang")
+	langDir := flag.String("lang-dir", "", "Extra directory of language *.lua scripts, loaded last, after <exe dir>/lang, <model dir>/lang and <config dir>/lang")
 	_ = flag.Bool("stdio", false, "Use stdio transport (default; accepted for LSP client compatibility)")
 	flag.Parse()
 
@@ -49,16 +48,20 @@ func run() error {
 		exe = real
 	}
 	exeDir := filepath.Dir(exe)
-	cfgDir, err := configDir()
+	cfgDir, err := models.ConfigDir()
 	if err != nil {
 		return fmt.Errorf("find config dir: %w", err)
 	}
-	dataDir := filepath.Join(cfgDir, "natural-syntax-ls")
+	dataDir, err := models.DataDir()
+	if err != nil {
+		return fmt.Errorf("find data dir: %w", err)
+	}
 	// Source checkout: bin/natural-syntax-ls sits beside data/.
 	repoData := filepath.Join(exeDir, "..", "data")
-	dirs := []string{dataDir, exeDir}
+	// cfgDir held models before they moved to dataDir; older installs still have them there.
+	dirs := []string{dataDir, cfgDir, exeDir}
 
-	catalog, err := models.Load(repoData, exeDir, dataDir)
+	catalog, err := models.Load(repoData, exeDir, cfgDir)
 	if err != nil {
 		return fmt.Errorf("read model catalog: %w", err)
 	}
@@ -102,7 +105,7 @@ func run() error {
 
 	inference.SetIntraOpThreads(*threads)
 	inference.SetIdleUnload(*idle)
-	scriptDirs := []string{filepath.Join(repoData, "lang"), filepath.Join(exeDir, "lang"), filepath.Join(filepath.Dir(*modelPath), "lang"), filepath.Join(dataDir, "lang"), *langDir}
+	scriptDirs := []string{filepath.Join(repoData, "lang"), filepath.Join(exeDir, "lang"), filepath.Join(filepath.Dir(*modelPath), "lang"), filepath.Join(cfgDir, "lang"), *langDir}
 	languages := builtin.Languages(scriptDirs...)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -121,21 +124,6 @@ func run() error {
 		return fmt.Errorf("lsp: %w", err)
 	}
 	return nil
-}
-
-// configDir returns where setup.sh and the VS Code extension put models: XDG on macOS too, not ~/Library.
-func configDir() (string, error) {
-	if runtime.GOOS == "windows" || runtime.GOOS == "plan9" {
-		return os.UserConfigDir()
-	}
-	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
-		return xdg, nil
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(home, ".config"), nil
 }
 
 // findFile returns the first existing path among candidates, or "" if none exist.

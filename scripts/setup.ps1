@@ -45,13 +45,18 @@ Ok "Python: $(& $PYTHON --version 2>&1)"
 if (-not (Get-Command go -ErrorAction SilentlyContinue)) { Fail "Go not found. Install Go and add to PATH." }
 Ok "Go: $(go version)"
 
-# ── 2. Determine data directory ───────────────────────────────────────────────
+# ── 2. Determine config and data directories ──────────────────────────────────
 
-$base = if ($env:APPDATA) { $env:APPDATA } else { Join-Path $HOME "AppData\Roaming" }
-$DATA_DIR = Join-Path $base "natural-syntax-ls"
+# Models and ONNX Runtime go in local (non-roaming) app data; language scripts
+# and your own models.json in roaming. Same lookup as internal/models.
+$cfgBase = if ($env:APPDATA) { $env:APPDATA } else { Join-Path $HOME "AppData\Roaming" }
+$dataBase = if ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } else { Join-Path $HOME "AppData\Local" }
+$CONFIG_DIR = Join-Path $cfgBase "natural-syntax-ls"
+$DATA_DIR = Join-Path $dataBase "natural-syntax-ls"
 $MODELS_DIR = Join-Path $DATA_DIR "models"
 $LIB_DIR = Join-Path $DATA_DIR "lib"
-New-Item -ItemType Directory -Force $DATA_DIR, $MODELS_DIR, $LIB_DIR | Out-Null
+New-Item -ItemType Directory -Force $CONFIG_DIR, $DATA_DIR, $MODELS_DIR, $LIB_DIR | Out-Null
+Ok "Config directory: $CONFIG_DIR"
 Ok "Data directory: $DATA_DIR"
 
 # ── 3. Python deps ────────────────────────────────────────────────────────────
@@ -184,7 +189,7 @@ Ok "Built: $exePath"
 
 # Language scripts: copied per file, never overwriting a user-edited one.
 Step "Installing language scripts"
-$langDest = Join-Path $DATA_DIR "lang"
+$langDest = Join-Path $CONFIG_DIR "lang"
 New-Item -ItemType Directory -Force $langDest | Out-Null
 Get-ChildItem (Join-Path $ROOT "data/lang") -Filter *.lua | ForEach-Object {
     $dest = Join-Path $langDest $_.Name
@@ -205,7 +210,7 @@ $installedExe = Join-Path $installDir "natural-syntax-ls.exe"
 Copy-Item $exePath $installedExe -Force
 Copy-Item (Join-Path $ROOT "data/models.json") (Join-Path $installDir "models.json") -Force
 Ok "Installed: $installedExe"
-Ok "Model catalog: $(Join-Path $installDir "models.json") (add your own entries in $(Join-Path $DATA_DIR "models.json"))"
+Ok "Model catalog: $(Join-Path $installDir "models.json") (add your own entries in $(Join-Path $CONFIG_DIR "models.json"))"
 $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
 if (($userPath -split ";") -notcontains $installDir) {
     [Environment]::SetEnvironmentVariable("Path", ($userPath.TrimEnd(";") + ";" + $installDir).TrimStart(";"), "User")
@@ -219,6 +224,7 @@ Write-Host "Done!"
 Write-Host
 Write-Host "Server binary: $installedExe"
 Write-Host "Model files:   $DATA_DIR"
+Write-Host "Config:        $CONFIG_DIR"
 Write-Host
 Write-Host "VS Code: the extension finds the model files itself. To use this binary"
 Write-Host "  instead of the bundled one, set naturalSyntaxLs.serverPath to it."

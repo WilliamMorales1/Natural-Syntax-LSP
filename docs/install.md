@@ -27,30 +27,32 @@ On Windows: `scripts/setup.ps1 -Model <name>` and `-List`.
 
 The script also:
 
-- downloads the ONNX Runtime library;
+- downloads the ONNX Runtime library into the data dir;
 - copies `data/lang/` into the config dir, keeping files you edited;
 - builds the server and installs it with `models.json` beside it: `~/.local/share/natural-syntax-ls/`, linked from `~/.local/bin` (`$XDG_DATA_HOME`, `$XDG_BIN_HOME` if set; Windows: `%LOCALAPPDATA%\Programs\natural-syntax-ls`, added to your `PATH`);
 - copies the Neovim client `natural-syntax-ls.lua` into your config's `lua/plugins/` (kept on re-run) when `nvim` is installed.
 
 Models already exported are skipped. Catalog entries marked `int8` are quantized on export, about 4x smaller. See [models.md](models.md).
 
-### Config directory
+### Data and config directories
 
-| OS | Path |
-| -- | ---- |
-| Linux, macOS | `$XDG_CONFIG_HOME/natural-syntax-ls/`, default `~/.config/natural-syntax-ls/` |
-| Windows | `%APPDATA%\natural-syntax-ls\` |
+Models are large, so they live in the data directory; the config directory holds only files you edit.
+
+| OS | Data | Config |
+| -- | ---- | ------ |
+| Linux, macOS | `$XDG_DATA_HOME/natural-syntax-ls/`, default `~/.local/share/natural-syntax-ls/` | `$XDG_CONFIG_HOME/natural-syntax-ls/`, default `~/.config/natural-syntax-ls/` |
+| Windows | `%LOCALAPPDATA%\natural-syntax-ls\` | `%APPDATA%\natural-syntax-ls\` |
 
 Layout:
 
 ```
-models/<slug>/    one directory per model
-lib/              ONNX Runtime library
-lang/             language scripts
-models.json       your own catalog entries (optional; merged over the bundled one)
+<data>/models/<slug>/    one directory per model
+<data>/lib/              ONNX Runtime library
+<config>/lang/           language scripts
+<config>/models.json     your own catalog entries (optional; merged over the bundled one)
 ```
 
-A flat layout from older installs still works.
+Models and `lib/` left in the config directory by older installs, and a flat layout, still work. To move them: `mv ~/.config/natural-syntax-ls/{models,lib} ~/.local/share/natural-syntax-ls/`.
 
 ## Install a release
 

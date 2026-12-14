@@ -16,6 +16,7 @@ import (
 
 	nlang "natural-syntax-ls/internal/lang"
 	"natural-syntax-ls/internal/lang/builtin"
+	"natural-syntax-ls/internal/models"
 	"natural-syntax-ls/internal/postag"
 	"natural-syntax-ls/internal/tokenizer"
 )
@@ -24,7 +25,7 @@ import (
 //
 //	NSLS_WIKT_N    unique words per language and mode (default 100)
 //	NSLS_WIKT_OUT  optional TSV path for every lookup
-//	NSLS_CFG_DIR   tokenizer files for pipeline tokens (default ~/.config/natural-syntax-ls)
+//	NSLS_CFG_DIR   tokenizer files for pipeline tokens (default: the data dir, ~/.local/share/natural-syntax-ls)
 
 var udFiles = map[string]string{
 	"en": "UD_English-EWT/master/en_ewt-ud-test.conllu",
@@ -175,8 +176,7 @@ func TestLiveAccuracy(t *testing.T) {
 
 	cfg := os.Getenv("NSLS_CFG_DIR")
 	if cfg == "" {
-		home, _ := os.UserHomeDir()
-		cfg = filepath.Join(home, ".config", "natural-syntax-ls")
+		cfg, _ = models.DataDir()
 	}
 	tokFiles := map[string]string{
 		"en": "bert_base_vocab.txt", "es": "xlmr_es_tokenizer.json", "fr": "xlmr_fr_tokenizer.json",

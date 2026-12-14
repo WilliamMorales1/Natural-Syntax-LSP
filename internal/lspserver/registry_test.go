@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"natural-syntax-ls/internal/inference"
+	"natural-syntax-ls/internal/models"
 	"natural-syntax-ls/internal/postag"
 	"natural-syntax-ls/internal/tokenizer"
 )
@@ -109,8 +110,7 @@ func TestEditRetagsAcrossOldChunkBoundary(t *testing.T) {
 	if testing.Short() {
 		t.Skip("model tests skipped with -short")
 	}
-	cfg, _ := os.UserConfigDir()
-	dir := filepath.Join(cfg, "natural-syntax-ls")
+	dir, _ := models.DataDir()
 	lib := filepath.Join(dir, "lib", "libonnxruntime.so")
 	if _, err := os.Stat(lib); err != nil {
 		t.Skipf("missing %s", lib)
@@ -371,11 +371,10 @@ func TestModelEditLatency(t *testing.T) {
 	if testing.Short() {
 		t.Skip("model tests skipped with -short")
 	}
-	cfg, err := os.UserConfigDir()
+	dir, err := models.DataDir()
 	if err != nil {
-		t.Skipf("no user config dir: %v", err)
+		t.Skipf("no user data dir: %v", err)
 	}
-	dir := filepath.Join(cfg, "natural-syntax-ls")
 	lib := filepath.Join(dir, "lib", "libonnxruntime.so")
 	if _, err := os.Stat(lib); err != nil {
 		t.Skipf("missing %s", lib)

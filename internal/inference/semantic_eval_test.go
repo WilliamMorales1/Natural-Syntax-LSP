@@ -12,7 +12,7 @@ import (
 
 // Semantic quality across languages. Off by default: set NSLS_SEMANTIC_EVAL=1.
 //
-//	NSLS_ML_DIR   config dir or dir holding multilingual_minilm.onnx (default: the config dir)
+//	NSLS_ML_DIR   data dir or dir holding multilingual_minilm.onnx (default: the data dir)
 //
 // Each language gets one paragraph of six sentences, every sentence holding one word from each of four groups (animals, food, technology, emotions), as in docs/examples/semantic-example.txt.
 // Quality is measured on the 24 target words only, with embeddings taken as the server takes them (contextual, mean of overlapping pieces):

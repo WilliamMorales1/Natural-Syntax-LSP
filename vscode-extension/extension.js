@@ -6,7 +6,14 @@ const path = require('path');
 const os = require('os');
 const fs = require('fs');
 
+// Matches internal/models: models live in the data dir; the config dir held them in older installs.
 function getDataDir() {
+    return process.platform === 'win32'
+        ? path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'natural-syntax-ls')
+        : path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'natural-syntax-ls');
+}
+
+function getConfigDir() {
     return process.platform === 'win32'
         ? path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'natural-syntax-ls')
         : path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'natural-syntax-ls');
@@ -131,8 +138,6 @@ async function activate(context) {
 
     console.log('[nls] activating, mode =', mode, 'model =', modelName);
 
-    const dataDir = getDataDir();
-
     // Filenames follow scripts/export_model.py's own naming convention, so no
     // per-mode setting is needed: {slug}.onnx / {slug}_vocab.txt for pos and
     // semantic modes, {slug}_dependency.onnx / {slug}_dependency_vocab.txt
@@ -140,7 +145,9 @@ async function activate(context) {
     const slug = slugify(modelName);
     const suffix = mode === 'dependency' ? '_dependency' : '';
     const stem = `${slug}${suffix}`;
-    const modelDir = path.join(dataDir, 'models', stem);
+    const modelDir = [getDataDir(), getConfigDir()]
+        .map(d => path.join(d, 'models', stem))
+        .find(d => fs.existsSync(path.join(d, `${stem}.onnx`))) || path.join(getDataDir(), 'models', stem);
     const modelFile = path.join(modelDir, `${stem}.onnx`);
     // SentencePiece models ship a tokenizer.json instead of a vocab.txt.
     const vocabTxt = path.join(modelDir, `${stem}_vocab.txt`);

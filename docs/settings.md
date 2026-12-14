@@ -50,7 +50,8 @@ Clients other than VS Code pass these in `initializationOptions`:
 | -------- | ------ |
 | `NLS_LOG=debug` | Debug logging |
 | `ORT_LIB_PATH` | ONNX Runtime library location |
-| `XDG_CONFIG_HOME` | Base of the config directory |
+| `XDG_CONFIG_HOME` | Base of the config directory (language scripts, your `models.json`) |
+| `XDG_DATA_HOME` | Base of the data directory (models, ONNX Runtime) |
 
 Test-only variables: [contributing/testing.md](contributing/testing.md).
 

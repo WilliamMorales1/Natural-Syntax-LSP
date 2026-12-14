@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"natural-syntax-ls/internal/models"
 	"natural-syntax-ls/internal/tokenizer"
 )
 
@@ -54,11 +55,10 @@ func testDataDir(t testing.TB) string {
 	if testing.Short() {
 		t.Skip("model tests skipped with -short")
 	}
-	cfg, err := os.UserConfigDir()
+	dir, err := models.DataDir()
 	if err != nil {
-		t.Skip("no user config dir")
+		t.Skip("no user data dir")
 	}
-	dir := filepath.Join(cfg, "natural-syntax-ls")
 	lib := filepath.Join(dir, "lib", "libonnxruntime.so")
 	if _, err := os.Stat(lib); err != nil {
 		t.Skipf("missing %s", lib)
