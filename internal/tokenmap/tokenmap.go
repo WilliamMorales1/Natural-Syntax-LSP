@@ -111,7 +111,6 @@ const (
 	ModifierDefinition
 	ModifierReadonly
 	ModifierStatic
-	ModifierDeprecated
 	ModifierAbstract
 	ModifierAsync
 	ModifierModification
@@ -123,7 +122,7 @@ const (
 
 // ModifierNames is the LSP-legend-ordered list of semantic token modifier names.
 var ModifierNames = [NumModifiers]string{
-	"declaration", "definition", "readonly", "static", "deprecated",
+	"declaration", "definition", "readonly", "static",
 	"abstract", "async", "modification", "documentation", "defaultLibrary",
 }
 

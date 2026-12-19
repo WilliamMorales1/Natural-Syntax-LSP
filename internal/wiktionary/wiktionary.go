@@ -89,6 +89,7 @@ type entry struct {
 	PartOfSpeech string  `json:"partOfSpeech"`
 	Language     string  `json:"language"`
 	Definitions  []sense `json:"definitions"`
+	depths       []int
 }
 
 type sense struct {
@@ -380,9 +381,18 @@ func numberedSenses(e *entry, first string) string {
 	var lines []string
 	n := 0
 	var pending []string
-	for _, d := range e.Definitions {
+	for index, d := range e.Definitions {
 		s := stripHTML(d.Definition)
 		if s == "" {
+			continue
+		}
+		if len(e.depths) > 0 {
+			if depth := e.depths[index]; depth > 1 && n > 0 {
+				lines = append(lines, strings.Repeat("    ", depth-1)+"- "+s)
+				continue
+			}
+			n++
+			lines = append(lines, fmt.Sprintf("%d. %s", n, s))
 			continue
 		}
 		if i := slices.Index(pending, s); i >= 0 {
@@ -397,7 +407,7 @@ func numberedSenses(e *entry, first string) string {
 			lines = append(lines, "    - "+sub)
 		}
 	}
-	if n < 2 {
+	if len(lines) < 2 {
 		return first
 	}
 	return strings.Join(lines, "\n")

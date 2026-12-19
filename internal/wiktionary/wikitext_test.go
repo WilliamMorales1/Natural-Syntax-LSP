@@ -1,10 +1,57 @@
 package wiktionary
 
 import (
+	"io"
+	"net/http"
+	"strings"
 	"testing"
+
+	"natural-syntax-ls/internal/postag"
 )
 
 var testSections = map[string]string{"Chinese": "zh"}
+
+type fixtureTransport func(*http.Request) (*http.Response, error)
+
+func (f fixtureTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestDoNestedSyntacticMarkers(t *testing.T) {
+	c := NewClient()
+	c.HTTP.Transport = fixtureTransport(func(r *http.Request) (*http.Response, error) {
+		var body string
+		switch r.URL.Path {
+		case "/api/rest_v1/page/definition/do":
+			body = `{"en":[{"partOfSpeech":"Verb","language":"English","definitions":[
+                {"definition":""},
+                {"definition":"<span class=\"usage-label-sense\"></span> A syntactic marker.\n<ol><li>A syntactic marker in questions."},
+                {"definition":"A syntactic marker in questions."},
+                {"definition":"A syntactic marker in negations."},
+                {"definition":"A syntactic marker for emphasis."},
+                {"definition":"A syntactic marker that refers back to a verb."},
+                {"definition":"Should; ought to."},
+                {"definition":"Used to form the present progressive."},
+                {"definition":""},
+                {"definition":"To perform."}]}]}`
+		case "/w/api.php":
+			body = `{"query":{"pages":[{"revisions":[{"slots":{"main":{"content":"==English==\n====Verb====\n# {{lb|en|auxiliary}} A syntactic marker.\n## A syntactic marker in questions.\n##: Do you know?\n## A syntactic marker in negations.\n## A syntactic marker for emphasis.\n## A syntactic marker that refers back to a verb.\n## Should; ought to.\n## Used to form the present progressive.\n# To perform."}}}]}]}}`
+		default:
+			t.Fatalf("unexpected request %s", r.URL)
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})
+	want := "1. A syntactic marker.\n" +
+		"    - A syntactic marker in questions.\n" +
+		"    - A syntactic marker in negations.\n" +
+		"    - A syntactic marker for emphasis.\n" +
+		"    - A syntactic marker that refers back to a verb.\n" +
+		"    - Should; ought to.\n" +
+		"    - Used to form the present progressive.\n" +
+		"2. To perform."
+	got, _, ok := c.FetchDef(t.Context(), "do", "en", "", postag.VB, postag.DepRoot)
+	if !ok || got != want {
+		t.Fatalf("FetchDef(do) = %q, want %q", got, want)
+	}
+}
 
 func TestParseWikitext(t *testing.T) {
 	text := "==Chinese==\n{{zh-forms}}\n===Etymology 1===\n====Definitions====\n{{head|zh|hanzi}}\n\n# to [[stop]]; to [[finish]]\n#* {{zh-x|a|b}}\n# {{lb|zh|literary}} {{l|en|already}}\n\n===Verb===\n# bad\n"

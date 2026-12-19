@@ -24,7 +24,7 @@ func posBits(pos postag.PartOfSpeech) Bits {
 	case postag.NNP: // proper noun
 		return bits(TypeNamespace)
 	case postag.O: // other/punctuation
-		return bits(TypeComment, ModifierDeprecated)
+		return bits(TypeComment)
 	case postag.PRP: // personal pronoun: I, he
 		return bits(TypeKeyword, ModifierDeclaration)
 	case postag.RB: // adverb
@@ -38,6 +38,6 @@ func posBits(pos postag.PartOfSpeech) Bits {
 	case postag.VB: // verb base
 		return bits(TypeFunction)
 	default:
-		return bits(TypeComment, ModifierDeprecated)
+		return bits(TypeComment)
 	}
 }

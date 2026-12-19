@@ -24,7 +24,7 @@ Penn and UPOS labels reduce to one Universal class, so a noun looks the same in 
 | Verb | VB, VBD, VBG, VBN, VBP, VBZ | VERB | `function` |
 | Other | FW, LS | X | `string` |
 
-Unrecognized labels and punctuation get `comment` (deprecated). `tokenMapUpdate` keys are Penn tags and override that one tag: recolor all nouns with both `NN` and `NNS`.
+Unrecognized labels and punctuation get `comment`. `tokenMapUpdate` keys are Penn tags and override that one tag: recolor all nouns with both `NN` and `NNS`.
 
 ## UD relations
 
@@ -53,7 +53,7 @@ Dependency mode. Modifiers in legend order.
 | 19 | expl | Expletive | it is raining | `keyword` (abstract) |
 | 20 | fixed | Fixed multiword expression | as well as | `namespace` (readonly) |
 | 21 | flat | Flat multiword expression | Boston University | `namespace` (definition) |
-| 22 | goeswith | Goes with (word fragment) | more over ("moreover") | `namespace` (deprecated) |
+| 22 | goeswith | Goes with (word fragment) | more over ("moreover") | `namespace` |
 | 23 | iobj | Indirect object | she gave me a raise | `variable` (readonly) |
 | 24 | list | List | Tom, Dick, Harry | `decorator` (modification) |
 | 25 | mark | Marker (subordinating conjunction) | she said that he was fine | `operator` |
@@ -62,10 +62,10 @@ Dependency mode. Modifiers in legend order.
 | 28 | nummod | Numeric modifier | I have four cats | `number` |
 | 29 | obj | Direct object | she gave me a raise | `variable` |
 | 30 | obl | Oblique nominal | she gave me a raise on Tuesday | `parameter` |
-| 31 | orphan | Orphan (in gapping) | Fred bought apples, Bob oranges | `modifier` (deprecated) |
+| 31 | orphan | Orphan (in gapping) | Fred bought apples, Bob oranges | `modifier` |
 | 32 | parataxis | Parataxis | the guy, John said, left early | `modifier` (modification) |
-| 33 | punct | Punctuation [filtered out] | Done! | `comment` (deprecated) |
-| 34 | reparandum | Overridden disfluency | she was, she went to school | `modifier` (definition, deprecated) |
+| 33 | punct | Punctuation [filtered out] | Done! | `comment` |
+| 34 | reparandum | Overridden disfluency | she was, she went to school | `modifier` (definition) |
 | 35 | root | Root | (the sentence's main predicate) | `class` (declaration) |
 | 36 | vocative | Vocative | Bill, are you OK? | `string` (declaration) |
 | 37 | xcomp | Open clausal complement | she wants to leave | `function` (async) |

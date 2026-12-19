@@ -120,6 +120,8 @@ func TestSmoke(t *testing.T) {
 
 	if m := request(1, "initialize", `{"processId":null,"rootUri":null,"capabilities":{}}`); m.Error != nil {
 		t.Fatalf("initialize: %s", m.Error.Message)
+	} else if strings.Contains(string(m.Result), `"deprecated"`) {
+		t.Fatal("initialize advertised the deprecated modifier")
 	}
 	send(`{"jsonrpc":"2.0","method":"initialized","params":{}}`)
 	send(`{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///smoke.txt","languageId":"text","version":1,"text":"The quick brown fox jumps over the lazy dog."}}}`)

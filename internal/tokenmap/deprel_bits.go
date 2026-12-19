@@ -56,7 +56,7 @@ func DeprelBits(rel postag.Deprel) Bits {
 	case postag.DepFlat: // flat multiword expression
 		return bits(TypeNamespace, ModifierDefinition)
 	case postag.DepGoeswith: // goes-with (typo split across tokens)
-		return bits(TypeNamespace, ModifierDeprecated)
+		return bits(TypeNamespace)
 	case postag.DepDiscourse: // discourse element
 		return bits(TypeString)
 	case postag.DepVocative: // vocative
@@ -68,18 +68,18 @@ func DeprelBits(rel postag.Deprel) Bits {
 	case postag.DepList: // list item
 		return bits(TypeDecorator, ModifierModification)
 	case postag.DepPunct: // punctuation [filtered out]
-		return bits(TypeComment, ModifierDeprecated)
+		return bits(TypeComment)
 	case postag.DepDep: // unspecified dependency
 		return bits(TypeModifier)
 	case postag.DepOrphan: // orphan
-		return bits(TypeModifier, ModifierDeprecated)
+		return bits(TypeModifier)
 	case postag.DepParataxis: // parataxis
 		return bits(TypeModifier, ModifierModification)
 	case postag.DepDislocated: // dislocated element
 		return bits(TypeModifier, ModifierDefinition)
 	case postag.DepReparandum: // overridden disfluency
-		return bits(TypeModifier, ModifierDeprecated, ModifierDefinition)
+		return bits(TypeModifier, ModifierDefinition)
 	default:
-		return bits(TypeComment, ModifierDeprecated)
+		return bits(TypeComment)
 	}
 }

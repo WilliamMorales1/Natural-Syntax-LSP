@@ -51,11 +51,11 @@ func TestExtendFromJSON(t *testing.T) {
 
 func TestUnknownModifierIgnored(t *testing.T) {
 	var o Override
-	if err := json.Unmarshal([]byte(`{"type":"function","modifiers":["readonyl","static"]}`), &o); err != nil {
+	if err := json.Unmarshal([]byte(`{"type":"function","modifiers":["readonyl","deprecated","static"]}`), &o); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := bits(o.Type, o.Modifiers...).TokenModifierBitset, uint32(1<<ModifierStatic); got != want {
-		t.Errorf("bitmap %b, want %b (typo must not set declaration)", got, want)
+		t.Errorf("bitmap %b, want %b (unknown modifiers must be ignored)", got, want)
 	}
 }
 

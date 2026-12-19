@@ -88,10 +88,10 @@ local palettes = {
 		["function"] = { fg = "#9ba0fe" }, -- VB verb (0.94)
 		string = { fg = "#868686" }, -- FW foreign word (grey)
 		["string.declaration"] = { fg = "#868686" }, -- UH interjection (grey)
-		["comment.deprecated"] = { fg = "#868686" }, -- O, unmapped labels (grey)
+		comment = { fg = "#868686" }, -- O, unmapped labels (grey)
 	},
 	dependency = {
-		namespace = { fg = "#fb8088" }, -- compound (0.00)
+		namespace = { fg = "#fb8088" }, -- compound, goeswith (0.00)
 		["namespace.definition"] = { fg = "#fda5a9" }, -- flat (0.00)
 		property = { fg = "#fb8274" }, -- nmod (0.04)
 		["property.definition"] = { fg = "#fda894" }, -- appos (0.06)
@@ -99,7 +99,7 @@ local palettes = {
 		["variable.declaration"] = { fg = "#f48c4a" }, -- nsubj (0.12)
 		["variable.readonly"] = { fg = "#feab6e" }, -- iobj (0.14)
 		variable = { fg = "#ed9235" }, -- obj (0.16)
-		["modifier.definition"] = { fg = "#cf810c" }, -- dislocated (0.18)
+		["modifier.definition"] = { fg = "#cf810c" }, -- dislocated, reparandum (0.18)
 		["keyword.abstract"] = { fg = "#ae7c5f" }, -- expl (0.12, fn)
 		macro = { fg = "#aa7f59" }, -- det (0.16, fn)
 		decorator = { fg = "#c1946e" }, -- clf (0.16, fn)
@@ -121,12 +121,10 @@ local palettes = {
 		["function"] = { fg = "#93a3fc" }, -- ccomp (0.92)
 		keyword = { fg = "#909bce" }, -- aux (0.92, fn)
 		class = { fg = "#b595fd", bold = true }, -- root (1.00)
-		modifier = { fg = "#868686" }, -- dep (grey)
+		modifier = { fg = "#868686" }, -- dep, orphan (grey)
 		string = { fg = "#868686" }, -- discourse (grey)
 		["namespace.readonly"] = { fg = "#868686" }, -- fixed (grey)
-		["namespace.deprecated"] = { fg = "#868686" }, -- goeswith (grey)
-		["modifier.deprecated"] = { fg = "#868686" }, -- orphan, reparandum (grey)
-		["comment.deprecated"] = { fg = "#868686" }, -- punct, unmapped relations (grey)
+		comment = { fg = "#868686" }, -- punct, unmapped relations (grey)
 	},
 }
 
@@ -144,11 +142,6 @@ local function apply_palette()
 		set_palette(p, true)
 	end
 	set_palette(palettes[M.mode()] or {})
-	-- The fallback token is comment+deprecated; empty per-filetype groups stop the colorscheme's italic/strikethrough leaking in.
-	for _, ft in ipairs(M.filetypes()) do
-		vim.api.nvim_set_hl(0, "@lsp.type.comment." .. ft, {})
-		vim.api.nvim_set_hl(0, "@lsp.mod.deprecated." .. ft, {})
-	end
 end
 
 local palette_group = vim.api.nvim_create_augroup("natural_syntax_ls_colors", { clear = true })

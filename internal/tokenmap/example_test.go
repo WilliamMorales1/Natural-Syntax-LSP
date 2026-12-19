@@ -21,7 +21,7 @@ func ExampleNewDefault() {
 	// VBD   VBD  Verb         function
 	// SCONJ IN   Adposition   operator
 	// PRP$  PRP$ Pronoun      keyword (declaration)
-	// PUNCT O    Other        comment (deprecated)
+	// PUNCT O    Other        comment
 }
 
 // Close relatives share a token type and differ by modifier.

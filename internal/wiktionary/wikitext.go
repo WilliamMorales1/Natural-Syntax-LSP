@@ -85,7 +85,7 @@ func (c *Client) fetchViaWikitext(ctx context.Context, word string, depth int) (
 	return payload, nil
 }
 
-// parseWikitext extracts "# " definition lines under each language and part-of-speech heading.
+// parseWikitext extracts definition lines under each language and part-of-speech heading.
 func parseWikitext(text string, sections map[string]string) map[string][]entry {
 	out := map[string][]entry{}
 	var lang, pos string
@@ -120,11 +120,16 @@ func parseWikitext(text string, sections map[string]string) map[string][]entry {
 		if m := headTplRe.FindStringSubmatch(line); m != nil && cur != nil && cur.PartOfSpeech == "Hanzi" && posNames[m[1]] {
 			cur.PartOfSpeech = strings.ToUpper(m[1][:1]) + m[1][1:]
 		}
-		if cur == nil || pos == "" || !strings.HasPrefix(line, "# ") {
+		if cur == nil || pos == "" || !strings.HasPrefix(line, "#") {
 			continue
 		}
-		if d := cleanWikitext(line[2:]); d != "" {
+		marker, gloss, ok := strings.Cut(line, " ")
+		if !ok || strings.Trim(marker, "#") != "" {
+			continue
+		}
+		if d := cleanWikitext(gloss); d != "" {
 			cur.Definitions = append(cur.Definitions, sense{Definition: d})
+			cur.depths = append(cur.depths, len(marker))
 		}
 	}
 	flush()
@@ -203,7 +208,7 @@ func (c *Client) restoreLabels(ctx context.Context, word string, payload map[str
 	for _, es := range payload {
 		for _, e := range es {
 			for _, d := range e.Definitions {
-				need = need || strings.Contains(d.Definition, emptyLabelMark)
+				need = need || strings.Contains(d.Definition, emptyLabelMark) || nestedListRe.MatchString(d.Definition)
 			}
 		}
 	}
@@ -217,8 +222,7 @@ func (c *Client) restoreLabels(ctx context.Context, word string, payload map[str
 	mergeLabels(payload, parseWikitext(text, c.sectionCodes()))
 }
 
-// mergeLabels copies the wikitext gloss over each label-less sense.
-// Entries pair by language name and position; any pair with differing sense counts (nested senses) is skipped.
+// mergeLabels restores labels and nesting from matching wikitext entries.
 func mergeLabels(payload, wiki map[string][]entry) {
 	byLang := map[string][]entry{}
 	for _, es := range wiki {
@@ -237,7 +241,24 @@ func mergeLabels(payload, wiki map[string][]entry) {
 				continue
 			}
 			w := byLang[lang][k]
-			if es[i].PartOfSpeech != w.PartOfSpeech || len(es[i].Definitions) != len(w.Definitions) {
+			if es[i].PartOfSpeech != w.PartOfSpeech {
+				continue
+			}
+			if slices.ContainsFunc(w.depths, func(depth int) bool { return depth > 1 }) {
+				// REST includes empty definitions for sense groups and truncates embedded child lists.
+				var defs []sense
+				for _, d := range es[i].Definitions {
+					if stripHTML(d.Definition) != "" {
+						defs = append(defs, d)
+					}
+				}
+				if len(defs) == len(w.Definitions) {
+					es[i].Definitions = defs
+					es[i].depths = w.depths
+				}
+				continue
+			}
+			if len(es[i].Definitions) != len(w.Definitions) {
 				continue
 			}
 			for j, d := range es[i].Definitions {
